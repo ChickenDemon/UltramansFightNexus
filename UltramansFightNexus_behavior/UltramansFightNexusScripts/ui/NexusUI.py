@@ -1,7 +1,5 @@
 # -*- coding: utf-8 -*-
 import mod.client.extraClientApi as clientApi
-import math
-import time
 
 from .. import (CLIENT_HEROS_DATA_KEY, FIGHT_INFO_UI_NAME, FRONT_SCRIPTS_NAME,
                 HERO_KEY, PERSON_HEROS_DATA_KEY, PERSON_POS_DATA_KEY)
@@ -35,8 +33,6 @@ class _InactiveSkillSlot(object):
 class NexusUI(QEScreenNode):
     def __init__(self, namespace, name, param):
         QEScreenNode.__init__(self, namespace, name, param)
-        self.buildInCDTick = 0
-        self.noBuildInCDSkillIndex = -1
         self.UIName = 'nexusUI'
         self.heroKey = HERO_KEY
         self.selectedFormIndex = 0
@@ -161,11 +157,6 @@ class NexusUI(QEScreenNode):
         return activeIndexes
 
     def _createSkillButtons(self, CommonSkillBtn, activeIndexes):
-        # Icons are shipped presentation metadata; old saves retain layout and battle values.
-        frontModule = clientApi.ImportModule(FRONT_SCRIPTS_NAME)
-        defaultSkills = frontModule.getDefaultHeroDataByKey(HERO_KEY)['forms'][self.selectedFormIndex]['skills']
-        iconByIndex = dict((item['index'], item.get('imgPath')) for item in defaultSkills)
-
         for index, data in enumerate(self.skillsData[:14]):
             if index not in activeIndexes and index not in (1, 2, 3, 4, 5):
                 self.skillsList.append(_InactiveSkillSlot())
@@ -189,7 +180,7 @@ class NexusUI(QEScreenNode):
                 btn.setPosition(pos)
                 btn.setSize(size)
                 btn.setOpacity(data.get('opacity', 1.0))
-                image = iconByIndex.get(index) or data.get('imgPath')
+                image = data.get('imgPath')
                 if image:
                     btn.setImg(image)
 
@@ -309,9 +300,6 @@ class NexusUI(QEScreenNode):
             self.frontClient.Call('NexusCombatInput', {'playerId': playerId, 'action': 'rescue_cancel' if cancel else 'rescue_release'})
 
     def touchDownCommonSkillBtn(self, index):
-        if self.buildInCDTick > 0 and index != self.noBuildInCDSkillIndex:
-            return
-
         if index == 12 and self.hasRescueSkill and not self._uiSuspended and not self._rescueDown:
             self._rescueDown = True
             self._sampleRescueAim()
@@ -346,9 +334,6 @@ class NexusUI(QEScreenNode):
                 self._palmInputDown = False
                 self._sendPalmAction('release')
             return
-        if self.buildInCDTick > 0 and index != self.noBuildInCDSkillIndex and index != 12:
-            return
-
         if index == 7 and self.hasFeatherSkill:
             self._sendFeather()
         if index == 8 and self.hasShieldSkill:
@@ -528,12 +513,6 @@ class NexusUI(QEScreenNode):
         else:
             self.hideBtns()
 
-    def setBuildInCDTick(self, tick, inputTime, skillIndex, skillChildIndex=None):
-        # Public server cooldown notification, 30 Hz; server still validates casts.
-        self.buildInCDTick = max(int(tick) - int(math.ceil(max(0.0, time.time() - inputTime) * 30.0)), 0)
-        self.noBuildInCDSkillIndex = skillIndex
-        print '[NEXUS-UI-CD] skill={} remaining={}'.format(skillIndex, self.buildInCDTick)
-
     def setSkillCD(self, button, cd):
         if self.serverSetting and self.serverSetting.get('skillNoCooldown'):
             button.setSkillCDStart(0)
@@ -548,10 +527,6 @@ class NexusUI(QEScreenNode):
         if self._uiSuspended:
             return
         QEScreenNode.Update(self)
-        if self.buildInCDTick > 0:
-            self.buildInCDTick -= 1
-            if self.buildInCDTick == 0:
-                self.noBuildInCDSkillIndex = -1
         for button in self.skillsList:
             button.Update()
 
